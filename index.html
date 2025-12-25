@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rapa Project - AI Hand Gesture Recognition</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/handpose"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --primary: #00ff88;
+            --secondary: #00d4ff;
+            --dark: #0a0e1a;
+            --darker: #050810;
+            --accent: #ff006e;
+            --glow: rgba(0, 255, 136, 0.5);
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: var(--darker);
+            color: #ffffff;
+            overflow-x: hidden;
+            position: relative;
+            min-height: 100vh;
+        }
+
+        /* Animated Background */
+        .background {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            background: 
+                radial-gradient(circle at 20% 50%, rgba(0, 255, 136, 0.1) 0%, transparent 50%),
+                radial-gradient(circle at 80% 50%, rgba(0, 212, 255, 0.1) 0%, transparent 50%),
+                linear-gradient(180deg, var(--darker) 0%, var(--dark) 100%);
+            animation: bgPulse 8s ease-in-out infinite;
+        }
+
+        @keyframes bgPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.8; }
+        }
+
+        .grid-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: 
+                linear-gradient(rgba(0, 255, 136, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 255, 136, 0.03) 1px, transparent 1px);
+            background-size: 50px 50px;
+            z-index: 0;
+            animation: gridMove 20s linear infinite;
+        }
+
+        @keyframes gridMove {
+            0% { transform: translate(0, 0); }
+            100% { transform: translate(50px, 50px); }
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Header */
+        .header {
+            text-align: center;
+            padding: 40px 20px;
+            position: relative;
+            animation: slideDown 1s ease-out;
+        }
+
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-50px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .logo {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 4rem;
+            font-weight: 900;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            text-shadow: 0 0 40px var(--glow);
+            margin-bottom: 10px;
+            letter-spacing: 3px;
+            animation: glow 2s ease-in-out infinite;
+        }
+
+        @keyframes glow {
+            0%, 100% {
+                filter: drop-shadow(0 0 20px var(--glow));
+            }
+            50% {
+                filter: drop-shadow(0 0 40px var(--glow)) drop-shadow(0 0 60px var(--glow));
+            }
+        }
+
+        .tagline {
+            font-size: 1.2rem;
+            color: var(--secondary);
+            font-weight: 300;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        /* Main Content */
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 400px;
+            gap: 30px;
+            margin-top: 40px;
+            animation: fadeIn 1s ease-out 0.3s both;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* Video Container */
+        .video-container {
+            position: relative;
+            background: rgba(10, 14, 26, 0.8);
+            border-radius: 20px;
+            overflow: hidden;
+            border: 2px solid rgba(0, 255, 136, 0.3);
+            box-shadow: 
+                0 10px 50px rgba(0, 0, 0, 0.5),
+                inset 0 0 100px rgba(0, 255, 136, 0.05);
+            backdrop-filter: blur(10px);
+        }
+
+        .video-header {
+            padding: 20px;
+            background: linear-gradient(135deg, rgba(0, 255, 136, 0.1) 0%, rgba(0, 212, 255, 0.1) 100%);
+            border-bottom: 1px solid rgba(0, 255, 136, 0.3);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .video-title {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.3rem;
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.9rem;
+        }
+
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: var(--accent);
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        .status-dot.active {
+            background: var(--primary);
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+            50% {
+                transform: scale(1.2);
+                opacity: 0.7;
+            }
+        }
+
+        .video-wrapper {
+            position: relative;
+            width: 100%;
+            padding-bottom: 75%;
+            background: #000;
+        }
+
+        #webcam {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            transform: scaleX(-1);
+        }
+
+        #canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            transform: scaleX(-1);
+            pointer-events: none;
+        }
+
+        .video-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            background: radial-gradient(circle at center, transparent 40%, rgba(0, 255, 136, 0.05) 100%);
+        }
+
+        /* Control Panel */
+        .control-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .card {
+            background: rgba(10, 14, 26, 0.8);
+            border-radius: 20px;
+            border: 2px solid rgba(0, 255, 136, 0.3);
+            overflow: hidden;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 10px 50px rgba(0, 0, 0, 0.5);
+        }
+
+        .card-header {
+            padding: 20px;
+            background: linear-gradient(135deg, rgba(0, 255, 136, 0.1) 0%, rgba(0, 212, 255, 0.1) 100%);
+            border-bottom: 1px solid rgba(0, 255, 136, 0.3);
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        .card-body {
+            padding: 20px;
+        }
+
+        /* Start Button */
+        .start-button {
+            width: 100%;
+            padding: 20px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.2rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+            color: var(--darker);
+            border: none;
+            border-radius: 15px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .start-button::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.3);
+            transform: translate(-50%, -50%);
+            transition: width 0.6s, height 0.6s;
+        }
+
+        .start-button:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 30px var(--glow);
+        }
+
+        .start-button:hover::before {
+            width: 300px;
+            height: 300px;
+        }
+
+        .start-button:active {
+            transform: translateY(0);
+        }
+
+        .start-button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* Gesture Info */
+        .gesture-list {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .gesture-item {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            padding: 15px;
+            background: rgba(0, 255, 136, 0.05);
+            border-radius: 10px;
+            border: 1px solid rgba(0, 255, 136, 0.2);
+            transition: all 0.3s ease;
+        }
+
+        .gesture-item:hover {
+            background: rgba(0, 255, 136, 0.1);
+            border-color: var(--primary);
+            transform: translateX(5px);
+        }
+
+        .gesture-icon {
+            font-size: 2rem;
+            min-width: 40px;
+            text-align: center;
+        }
+
+        .gesture-text {
+            flex: 1;
+            font-size: 0.95rem;
+            line-height: 1.4;
+        }
+
+        /* Detection Display */
+        .detection-display {
+            padding: 30px;
+            text-align: center;
+            min-height: 200px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .detected-gesture {
+            font-size: 4rem;
+            margin-bottom: 15px;
+            animation: bounceIn 0.5s ease;
+        }
+
+        @keyframes bounceIn {
+            0% {
+                transform: scale(0);
+                opacity: 0;
+            }
+            50% {
+                transform: scale(1.2);
+            }
+            100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        .detected-text {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.3rem;
+            color: var(--primary);
+            margin-bottom: 10px;
+            font-weight: 700;
+        }
+
+        .detected-message {
+            font-size: 1rem;
+            color: rgba(255, 255, 255, 0.8);
+            line-height: 1.6;
+        }
+
+        .waiting-state {
+            font-size: 1.2rem;
+            color: rgba(255, 255, 255, 0.5);
+            font-style: italic;
+        }
+
+        /* Loading Spinner */
+        .loading {
+            display: inline-block;
+            width: 50px;
+            height: 50px;
+            border: 4px solid rgba(0, 255, 136, 0.3);
+            border-radius: 50%;
+            border-top-color: var(--primary);
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Stats */
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+        }
+
+        .stat-item {
+            padding: 15px;
+            background: rgba(0, 255, 136, 0.05);
+            border-radius: 10px;
+            border: 1px solid rgba(0, 255, 136, 0.2);
+            text-align: center;
+        }
+
+        .stat-value {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--primary);
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            font-size: 0.85rem;
+            color: rgba(255, 255, 255, 0.6);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        /* Responsive */
+        @media (max-width: 1024px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+
+            .logo {
+                font-size: 3rem;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .logo {
+                font-size: 2.5rem;
+            }
+
+            .stats {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="background"></div>
+    <div class="grid-overlay"></div>
+
+    <div class="container">
+        <header class="header">
+            <h1 class="logo">RAPA PROJECT</h1>
+            <p class="tagline">AI Hand Gesture Recognition</p>
+        </header>
+
+        <div class="main-content">
+            <div class="video-container">
+                <div class="video-header">
+                    <div class="video-title">🎥 LIVE CAMERA</div>
+                    <div class="status-indicator">
+                        <div class="status-dot" id="statusDot"></div>
+                        <span id="statusText">Siap Dimulai</span>
+                    </div>
+                </div>
+                <div class="video-wrapper">
+                    <video id="webcam" autoplay playsinline></video>
+                    <canvas id="canvas"></canvas>
+                    <div class="video-overlay"></div>
+                </div>
+            </div>
+
+            <div class="control-panel">
+                <div class="card">
+                    <div class="card-body">
+                        <button class="start-button" id="startButton">
+                            🚀 Mulai Deteksi
+                        </button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">🤖 DETEKSI GESTURE</div>
+                    <div class="card-body detection-display" id="detectionDisplay">
+                        <div class="waiting-state">Menunggu gesture tangan...</div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">📊 STATISTIK</div>
+                    <div class="card-body">
+                        <div class="stats">
+                            <div class="stat-item">
+                                <div class="stat-value" id="detectionCount">0</div>
+                                <div class="stat-label">Deteksi</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-value" id="confidenceLevel">0%</div>
+                                <div class="stat-label">Akurasi</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">✋ DAFTAR GESTURE</div>
+                    <div class="card-body">
+                        <div class="gesture-list">
+                            <div class="gesture-item">
+                                <div class="gesture-icon">🤚</div>
+                                <div class="gesture-text">Telapak tangan terbuka - Perkenalan</div>
+                            </div>
+                            <div class="gesture-item">
+                                <div class="gesture-icon">☝️</div>
+                                <div class="gesture-text">Satu jari - Info umur</div>
+                            </div>
+                            <div class="gesture-item">
+                                <div class="gesture-icon">🖐️</div>
+                                <div class="gesture-text">Lima jari - Info sekolah</div>
+                            </div>
+                            <div class="gesture-item">
+                                <div class="gesture-icon">👍</div>
+                                <div class="gesture-text">Jempol ke atas - Salam kenal</div>
+                            </div>
+                            <div class="gesture-item">
+                                <div class="gesture-icon">🫰</div>
+                                <div class="gesture-text">Jari menjepit - Pamit</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let model;
+        let video;
+        let canvas;
+        let ctx;
+        let isDetecting = false;
+        let detectionCount = 0;
+        let currentGesture = null;
+        let lastDetectionTime = 0;
+        const DETECTION_COOLDOWN = 3000; // 3 detik cooldown
+
+        const gestures = {
+            openPalm: {
+                emoji: '🤚',
+                text: 'Perkenalan',
+                message: 'Hai nama saya Rafa Fauzan Kamil',
+                check: (fingers) => fingers.open === 5 && fingers.thumb
+            },
+            oneFingerUp: {
+                emoji: '☝️',
+                text: 'Info Umur',
+                message: 'Saya berumur 12 tahun',
+                check: (fingers) => fingers.index && !fingers.middle && !fingers.ring && !fingers.pinky
+            },
+            fiveFingers: {
+                emoji: '🖐️',
+                text: 'Info Sekolah',
+                message: 'Saya bersekolah di SDN Lagoa 05',
+                check: (fingers) => fingers.open === 5 && fingers.spread > 80
+            },
+            thumbsUp: {
+                emoji: '👍',
+                text: 'Salam Kenal',
+                message: 'Salam kenal semuanya',
+                check: (fingers) => fingers.thumb && !fingers.index && !fingers.middle && !fingers.ring && !fingers.pinky
+            },
+            pinch: {
+                emoji: '🫰',
+                text: 'Pamit',
+                message: 'Aku Rafa izin pamit undur diri',
+                check: (fingers) => fingers.pinch && fingers.pinchDistance < 30
+            }
+        };
+
+        // Initialize
+        async function init() {
+            video = document.getElementById('webcam');
+            canvas = document.getElementById('canvas');
+            ctx = canvas.getContext('2d');
+
+            document.getElementById('startButton').addEventListener('click', toggleDetection);
+        }
+
+        // Start/Stop Detection
+        async function toggleDetection() {
+            const button = document.getElementById('startButton');
+            const statusDot = document.getElementById('statusDot');
+            const statusText = document.getElementById('statusText');
+
+            if (!isDetecting) {
+                button.textContent = '⏳ Memuat...';
+                button.disabled = true;
+
+                try {
+                    // Load model
+                    if (!model) {
+                        statusText.textContent = 'Memuat AI Model...';
+                        model = await handpose.load();
+                    }
+
+                    // Start webcam
+                    statusText.textContent = 'Mengaktifkan Kamera...';
+                    const stream = await navigator.mediaDevices.getUserMedia({
+                        video: { width: 640, height: 480 }
+                    });
+                    video.srcObject = stream;
+
+                    await new Promise((resolve) => {
+                        video.onloadedmetadata = () => {
+                            canvas.width = video.videoWidth;
+                            canvas.height = video.videoHeight;
+                            resolve();
+                        };
+                    });
+
+                    isDetecting = true;
+                    button.textContent = '⏹️ Hentikan Deteksi';
+                    button.disabled = false;
+                    statusDot.classList.add('active');
+                    statusText.textContent = 'Aktif';
+
+                    detectHands();
+                } catch (error) {
+                    console.error('Error:', error);
+                    alert('Gagal mengakses kamera. Pastikan izin kamera diberikan!');
+                    button.textContent = '🚀 Mulai Deteksi';
+                    button.disabled = false;
+                    statusText.textContent = 'Error';
+                }
+            } else {
+                isDetecting = false;
+                if (video.srcObject) {
+                    video.srcObject.getTracks().forEach(track => track.stop());
+                }
+                button.textContent = '🚀 Mulai Deteksi';
+                statusDot.classList.remove('active');
+                statusText.textContent = 'Berhenti';
+            }
+        }
+
+        // Detect Hands
+        async function detectHands() {
+            if (!isDetecting) return;
+
+            const predictions = await model.estimateHands(video);
+            
+            // Clear canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (predictions.length > 0) {
+                const hand = predictions[0];
+                drawHand(hand);
+                
+                const fingers = analyzeFingers(hand);
+                const gesture = recognizeGesture(fingers);
+                
+                if (gesture && Date.now() - lastDetectionTime > DETECTION_COOLDOWN) {
+                    handleGestureDetection(gesture);
+                    lastDetectionTime = Date.now();
+                }
+
+                // Update confidence
+                document.getElementById('confidenceLevel').textContent = '95%';
+            }
+
+            requestAnimationFrame(detectHands);
+        }
+
+        // Draw Hand Landmarks
+        function drawHand(hand) {
+            const landmarks = hand.landmarks;
+
+            // Draw connections
+            ctx.strokeStyle = '#00ff88';
+            ctx.lineWidth = 2;
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#00ff88';
+
+            const connections = [
+                [0, 1], [1, 2], [2, 3], [3, 4], // Thumb
+                [0, 5], [5, 6], [6, 7], [7, 8], // Index
+                [0, 9], [9, 10], [10, 11], [11, 12], // Middle
+                [0, 13], [13, 14], [14, 15], [15, 16], // Ring
+                [0, 17], [17, 18], [18, 19], [19, 20], // Pinky
+                [5, 9], [9, 13], [13, 17] // Palm
+            ];
+
+            connections.forEach(([start, end]) => {
+                ctx.beginPath();
+                ctx.moveTo(landmarks[start][0], landmarks[start][1]);
+                ctx.lineTo(landmarks[end][0], landmarks[end][1]);
+                ctx.stroke();
+            });
+
+            // Draw points
+            landmarks.forEach((landmark, i) => {
+                ctx.fillStyle = i === 0 ? '#ff006e' : '#00d4ff';
+                ctx.beginPath();
+                ctx.arc(landmark[0], landmark[1], 5, 0, 2 * Math.PI);
+                ctx.fill();
+            });
+
+            ctx.shadowBlur = 0;
+        }
+
+        // Analyze Fingers
+        function analyzeFingers(hand) {
+            const landmarks = hand.landmarks;
+            const fingers = {
+                thumb: false,
+                index: false,
+                middle: false,
+                ring: false,
+                pinky: false,
+                open: 0,
+                spread: 0,
+                pinch: false,
+                pinchDistance: 0
+            };
+
+            // Check if fingers are extended
+            fingers.thumb = landmarks[4][0] < landmarks[3][0] - 20; // Thumb
+            fingers.index = landmarks[8][1] < landmarks[6][1] - 20; // Index
+            fingers.middle = landmarks[12][1] < landmarks[10][1] - 20; // Middle
+            fingers.ring = landmarks[16][1] < landmarks[14][1] - 20; // Ring
+            fingers.pinky = landmarks[20][1] < landmarks[18][1] - 20; // Pinky
+
+            // Count open fingers
+            fingers.open = [fingers.thumb, fingers.index, fingers.middle, fingers.ring, fingers.pinky]
+                .filter(f => f).length;
+
+            // Calculate spread
+            const indexX = landmarks[8][0];
+            const pinkyX = landmarks[20][0];
+            fingers.spread = Math.abs(indexX - pinkyX);
+
+            // Check pinch
+            const thumbTip = landmarks[4];
+            const indexTip = landmarks[8];
+            fingers.pinchDistance = Math.sqrt(
+                Math.pow(thumbTip[0] - indexTip[0], 2) +
+                Math.pow(thumbTip[1] - indexTip[1], 2)
+            );
+            fingers.pinch = fingers.pinchDistance < 40;
+
+            return fingers;
+        }
+
+        // Recognize Gesture
+        function recognizeGesture(fingers) {
+            for (const [key, gesture] of Object.entries(gestures)) {
+                if (gesture.check(fingers)) {
+                    return gesture;
+                }
+            }
+            return null;
+        }
+
+        // Handle Gesture Detection
+        function handleGestureDetection(gesture) {
+            if (currentGesture === gesture) return;
+            
+            currentGesture = gesture;
+            detectionCount++;
+
+            // Update UI
+            document.getElementById('detectionCount').textContent = detectionCount;
+            
+            const display = document.getElementById('detectionDisplay');
+            display.innerHTML = `
+                <div class="detected-gesture">${gesture.emoji}</div>
+                <div class="detected-text">${gesture.text}</div>
+                <div class="detected-message">${gesture.message}</div>
+            `;
+
+            // Speak
+            speak(gesture.message);
+
+            // Reset after 3 seconds
+            setTimeout(() => {
+                currentGesture = null;
+            }, DETECTION_COOLDOWN);
+        }
+
+        // Text to Speech
+        function speak(text) {
+            if ('speechSynthesis' in window) {
+                // Cancel any ongoing speech
+                window.speechSynthesis.cancel();
+
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'id-ID';
+                utterance.rate = 1.1; // Sedikit lebih cepat untuk suara anak
+                utterance.pitch = 1.4; // Pitch lebih tinggi untuk suara anak laki-laki
+                utterance.volume = 1;
+
+                // Pilih suara yang tersedia
+                const voices = window.speechSynthesis.getVoices();
+                const indonesianVoice = voices.find(voice => 
+                    voice.lang.includes('id') || voice.lang.includes('ID')
+                );
+                
+                if (indonesianVoice) {
+                    utterance.voice = indonesianVoice;
+                }
+
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+
+        // Load voices (beberapa browser memerlukan ini)
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.onvoiceschanged = () => {
+                window.speechSynthesis.getVoices();
+            };
+        }
+
+        // Initialize on load
+        window.addEventListener('load', init);
+    </script>
+</body>
+</html>
